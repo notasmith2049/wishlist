@@ -1,0 +1,35 @@
+name: Record Claude usage
+description: >
+  Copies the cost and token counts of a Claude Code run out of the action's
+  temporary execution file into claude-usage/<label>.json, the job summary and
+  an artifact, because the file itself dies with the runner. Never fails the step.
+
+inputs:
+  execution_file:
+    description: The `execution_file` output of anthropics/claude-code-action.
+    required: false
+    default: ""
+  label:
+    description: Which kind of run this was — implement, review or fix.
+    required: false
+    default: "claude"
+
+runs:
+  using: composite
+  steps:
+    - name: Extract cost and tokens
+      shell: bash
+      env:
+        EXECUTION_FILE: ${{ inputs.execution_file }}
+        LABEL: ${{ inputs.label }}
+      run: node "${{ github.action_path }}/extract.mjs"
+
+    # Uploaded here rather than as the same two lines in three workflows.
+    # A missing file is a warning, not a failure: the step above always writes one.
+    - name: Upload the usage record
+      uses: actions/upload-artifact@v4
+      with:
+        name: claude-usage-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.label }}
+        path: claude-usage/
+        retention-days: 90
+        if-no-files-found: warn

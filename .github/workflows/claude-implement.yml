@@ -1,0 +1,128 @@
+name: Claude implements issue
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+# One run per issue at a time
+concurrency:
+  group: claude-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    # Gate: only the 'claude-ready' label, applied by the repo owner, on an issue
+    # the repo owner opened.
+    if: >
+      github.event.label.name == 'claude-ready' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest # or a self-hosted runner
+    # e2e adds minutes plus fix iterations; 30 was too tight.
+    timeout-minutes: 50
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Same toolchain as ci.yml so Claude can run lint, tests, build and e2e.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Chromium for Playwright (the e2e gate below).
+      - run: pnpm exec playwright install --with-deps chromium
+
+      # CodeGraph: local code index, exposed to Claude Code as an MCP server.
+      # On a self-hosted runner, install it once in the runner image and keep
+      # only the `codegraph init` line here.
+      - name: Install and index CodeGraph
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          codegraph install --target=claude --yes --location=global --no-permissions
+          codegraph init
+
+      # OpenSpec CLI + the openspec-* skills (generated into .claude/ and
+      # .agents/, not committed). Version pinned for reproducible runs.
+      - run: npm install -g @fission-ai/openspec@2.1.1
+      - run: openspec init --tools claude --scope project --no-animation --force
+        env:
+          CI: "true"
+
+      - id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Optional: a PAT/GitHub App token so CI runs on the PR Claude opens.
+          # github_token: ${{ secrets.GH_PAT }}
+          claude_args: --max-turns 50
+          prompt: |
+            You are implementing GitHub issue #${{ github.event.issue.number }}
+            in this repository (Wishlist, a Next.js wishlist app).
+
+            Title: ${{ github.event.issue.title }}
+
+            Description:
+            ${{ github.event.issue.body }}
+
+            Rules:
+            - Read AGENTS.md / README.md and follow the project's conventions.
+            - CodeGraph is installed and indexed (`.codegraph/`): prefer the
+              `codegraph_explore` tool for locating symbols and call paths
+              before grep/Read, and run `codegraph sync` if you switch branches.
+            - Work on a branch named claude/issue-${{ github.event.issue.number }},
+              created from main. If that branch already exists (an earlier
+              attempt, a re-promotion, an abandoned run), do not reuse its
+              commits: reset it with
+              `git checkout -B claude/issue-${{ github.event.issue.number }} origin/main`
+              and push with `--force-with-lease`, so the new work is not blocked
+              by the old head. Never leave the branch unchanged and exit.
+            - Decide first whether this change needs an OpenSpec change, using
+              the "When a spec is required" rules in AGENTS.md. A mechanical
+              change (no behaviour change, no new route/page, no new
+              package, no schema or migration, no new env var,
+              at most 3 files in one module) skips OpenSpec entirely — say
+              `No spec: mechanical (<reason>)` in the pull request body.
+            - Otherwise follow the OpenSpec flow described in AGENTS.md, using the
+              openspec-* skills (the `openspec` CLI is installed):
+              1. propose: create openspec/changes/<name>/ (proposal, delta
+                 specs, design if warranted, tasks) before editing app code;
+              2. apply: implement through tasks.md, ticking tasks as their
+                 verification passes;
+              3. sync: merge the delta specs into openspec/specs/;
+              4. archive: move the change to openspec/changes/archive/.
+              Run `openspec validate --all --strict` before archiving.
+            - Commit the openspec/ changes (archived change and updated main
+              specs) in the same pull request as the code. Do not commit the
+              generated .claude/ or .agents/ directories.
+            - Keep changes minimal and focused on this issue.
+            - Run lint, tests and build before finishing; fix failures.
+            - Run `pnpm e2e` before pushing (it needs a build first:
+              `pnpm build && pnpm e2e`). A red e2e run MUST be fixed in code —
+              never skipped, deleted, or bypassed with `--no-verify`.
+            - Open a pull request that references "Closes #${{ github.event.issue.number }}".
+            - Never push to main, and never touch secrets or workflow files.
+            - If the issue is unclear, comment on it with questions instead of guessing.
+
+      # What this run cost. `if: always()` on purpose: a failed run has already
+      # spent money, and the execution file dies with the runner.
+      - uses: ./.github/actions/claude-usage
+        if: always()
+        with:
+          execution_file: ${{ steps.claude.outputs.execution_file }}
+          label: implement
+        env:
+          ITEM_NUMBER: ${{ github.event.issue.number }}

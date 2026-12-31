@@ -1,0 +1,28 @@
+name: Spec gate
+
+# Deterministic: a PR that changes code carries either an OpenSpec change
+# (openspec/...) or the line `No spec: mechanical (<reason>)` in its body.
+# No installs, no model. `edited` re-checks after the PR body changes; the
+# repository's other CI jobs keep their own triggers untouched.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: spec-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spec-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a spec or the mechanical marker
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci/spec-gate.sh
