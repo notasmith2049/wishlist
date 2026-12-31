@@ -1,0 +1,6 @@
+.next
+node_modules
+pnpm-lock.yaml
+stats-build
+test-results
+playwright-report

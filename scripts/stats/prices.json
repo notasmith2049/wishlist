@@ -1,0 +1,21 @@
+{
+  "$comment": "Цены за 1M токенов: вход, выход, чтение из кэша. Два набора — по прайсу провайдера и по бюджетному тарифу; дашборд показывает вилку, потому что у opcode-zen нет публичного прайса в models.dev.",
+  "sets": {
+    "list": {
+      "flash": { "input": 0.3, "output": 1.2, "cacheRead": 0.006 },
+      "pro": { "input": 1.74, "output": 3.48, "cacheRead": 0.145 },
+      "gemini": { "input": 0.75, "output": 3.75, "cacheRead": 0.075 }
+    },
+    "budget": {
+      "flash": { "input": 0.15, "output": 0.6, "cacheRead": 0.003 },
+      "pro": { "input": 0.66, "output": 1.98, "cacheRead": 0.022 },
+      "gemini": { "input": 0.15, "output": 0.15, "cacheRead": 0.015 }
+    }
+  },
+  "models": [
+    { "match": "gemini", "kind": "gemini" },
+    { "match": "v4-pro", "kind": "pro" },
+    { "match": "flash", "kind": "flash" }
+  ],
+  "fallbackKind": "flash"
+}

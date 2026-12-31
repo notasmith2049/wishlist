@@ -1,0 +1,77 @@
+name: claude-usage selftest
+
+# Runs the cost-extraction composite action against fixtures, so a change to
+# extract.mjs (or to the action's inputs) is proven on a real runner without
+# spending a cent on Claude. Dispatch it by hand after touching the action.
+#
+# Two shapes are checked on purpose: the array of stream messages that
+# base-action/src/execution-file.ts writes today, and the single result object
+# older versions produced.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/actions/claude-usage/**"
+      - ".github/workflows/claude-usage-selftest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the extractor against the real array shape
+        uses: ./.github/actions/claude-usage
+        with:
+          execution_file: .github/actions/claude-usage/fixtures/execution.json
+          label: selftest-array
+
+      - name: Run the extractor against the legacy object shape
+        uses: ./.github/actions/claude-usage
+        with:
+          execution_file: .github/actions/claude-usage/fixtures/legacy-object.json
+          label: selftest-object
+
+      - name: Assert both records
+        run: |
+          set -euo pipefail
+          node -e '
+            const assert = require("node:assert");
+            const array = require("./claude-usage/selftest-array.json");
+            assert.equal(array.total_cost_usd, 1.25, "array cost");
+            assert.equal(array.input_tokens, 1000, "array input tokens");
+            assert.equal(array.output_tokens, 200, "array output tokens");
+            assert.equal(array.cache_read_tokens, 50000, "array cache read");
+            assert.equal(array.message_count, 3, "array message count");
+
+            const object = require("./claude-usage/selftest-object.json");
+            assert.equal(object.total_cost_usd, 0.5, "object cost");
+
+            console.log("array:", array.total_cost_usd, array.message_count, "messages");
+            console.log("object:", object.total_cost_usd);
+          '
+          # The extractor must copy numbers, never message text.
+          if grep -q "FIXTURE-PROMPT-TEXT" claude-usage/selftest-array.json; then
+            echo "prompt text leaked into the usage record"; exit 1
+          fi
+
+      - name: Assert a missing file is a notice, not a failure
+        uses: ./.github/actions/claude-usage
+        with:
+          execution_file: .github/actions/claude-usage/fixtures/absent.json
+          label: selftest-missing
+
+      - name: Assert the missing-file record
+        run: |
+          set -euo pipefail
+          node -e '
+            const assert = require("node:assert");
+            const r = require("./claude-usage/selftest-missing.json");
+            assert.equal(r.total_cost_usd, null, "cost must be null");
+            assert.ok(r.note.length > 0, "a note must explain why");
+            console.log("missing file recorded as:", r.note);
+          '
