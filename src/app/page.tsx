@@ -1,4 +1,8 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { wishlist, type Gift } from "@/data/wishlist";
+import { API_URL, fetchWishlist, type WishlistData } from "@/lib/api";
 import { formatEuro } from "@/lib/money";
 import { countGifts } from "@/lib/wishlist";
 
@@ -8,7 +12,7 @@ function Price({ amount }: { amount?: number }) {
   return text ? <span className="text-sm text-black/60">{text}</span> : null;
 }
 
-function GiftCard({ gift }: { gift: Gift }) {
+function GiftCard({ gift, reserved }: { gift: Gift; reserved: boolean }) {
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-black/10 p-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -45,17 +49,28 @@ function GiftCard({ gift }: { gift: Gift }) {
           disabled
           className="rounded-md border border-black/20 px-3 py-1 text-sm opacity-50"
         >
-          Reserve
+          {reserved ? "Reserved" : "Reserve"}
         </button>
       </div>
     </li>
   );
 }
 
+const seed: WishlistData = { categories: wishlist, reserved: {} };
+
 export default function Home() {
-  const total = countGifts(wishlist);
-  // Reservations do not exist yet, so every gift is still available.
-  const available = total;
+  // Without an API URL the seed data renders as-is (offline dev, e2e).
+  const [data, setData] = useState<WishlistData>(seed);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!API_URL) return;
+    fetchWishlist().then(setData, () => setFailed(true));
+  }, []);
+  const total = countGifts(data.categories);
+  const available = data.categories.reduce(
+    (n, c) => n + c.gifts.filter((g) => !(g.id in data.reserved)).length,
+    0,
+  );
   return (
     <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-6 px-4 py-10 sm:px-6 sm:py-16">
       <h1 className="text-4xl font-semibold tracking-tight">Wishlist</h1>
@@ -66,12 +81,13 @@ export default function Home() {
       <p className="text-sm font-medium" data-testid="counter">
         {available} of {total} gifts still available
       </p>
-      {wishlist.map((category) => (
+      {failed && <p role="alert" className="text-sm">The list could not be loaded.</p>}
+      {data.categories.map((category) => (
         <section key={category.id} className="flex flex-col gap-3">
           <h2 className="text-2xl font-semibold">{category.title}</h2>
           <ul className="flex flex-col gap-3">
             {category.gifts.map((gift) => (
-              <GiftCard key={gift.id} gift={gift} />
+              <GiftCard key={gift.id} gift={gift} reserved={gift.id in data.reserved} />
             ))}
           </ul>
         </section>
