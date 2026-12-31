@@ -20,8 +20,10 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
+  // `output: "export"` has no `next start`: the build writes `out/` and the
+  // suite serves that folder as plain files.
   webServer: {
-    command: `pnpm exec next start -p ${PORT}`,
+    command: `python3 -m http.server ${PORT} -d out`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

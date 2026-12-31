@@ -7,14 +7,18 @@ the implementation agent that builds them, the review and fix agents that follow
 
 - Next.js 16 (App Router) + React 19 + Tailwind 4, TypeScript strict, pnpm.
   Routes and UI live under `src/app`, framework-free helpers under `src/lib`.
+- The site is a **static export** (`output: "export"` → `out/`) deployed to
+  GitHub Pages by `.github/workflows/deploy-pages.yml` under `/wishlist/`
+  (`NEXT_PUBLIC_BASE_PATH`). There is no server runtime: no server actions, no
+  route handlers, no database in this repo.
 - This Next.js version has breaking changes: read the relevant guide in
   `node_modules/next/dist/docs/` before writing code instead of relying on memory.
-- `pnpm lint`, `pnpm test` (Vitest), `pnpm build`, `pnpm e2e` (Playwright, both
-  `desktop` and `mobile` projects; run `pnpm build` first because the suite starts
-  the production server on :3100).
-- There is no database and no auth yet. When a change adds one, declare the env
-  variable in `README.md` / `.env.example` and say in the PR which owner-side setup
-  it needs (a CI workflow edit is the owner's, not the agent's).
+- `pnpm lint`, `pnpm test` (Vitest), `pnpm build` (writes `out/`), `pnpm e2e`
+  (Playwright, both `desktop` and `mobile` projects; run `pnpm build` first —
+  the suite serves `out/` as plain files on :3100).
+- Wishlist data and reservations live in Google Sheets behind a Google Apps
+  Script web app (the browser calls it directly; see `apps-script/` once it
+  exists). Keep its URL and the request shapes in one client module.
 
 ## Conventions first
 

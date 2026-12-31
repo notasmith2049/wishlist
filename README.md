@@ -14,8 +14,15 @@ pnpm dev        # http://localhost:3000
 pnpm lint
 pnpm test
 pnpm build
-pnpm build && pnpm e2e   # Playwright against the production build on :3100
+pnpm build && pnpm e2e   # Playwright serves the static export (out/) on :3100
 ```
+
+## Deploy
+
+GitHub Pages, from the `main` branch: `.github/workflows/deploy-pages.yml` runs the
+static export (`output: "export"`, built with `NEXT_PUBLIC_BASE_PATH=/wishlist`) and
+publishes `out/` to https://notasmith2049.github.io/wishlist/ . Pages source in the
+repository settings is "GitHub Actions". There is no server: the page is plain files.
 
 ## How the work happens
 
