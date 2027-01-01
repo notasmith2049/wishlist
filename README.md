@@ -33,4 +33,5 @@ Actions) under the rules in [AGENTS.md](AGENTS.md):
 
 - `.github/workflows/` — `ci.yml` (spec gate, lint, test, build, e2e) and the
   `claude-*` workflows (implement, review, fix).
+- `apps-script/` — the Google Sheets backend (setup in its README); the Pages build reads its URL from `NEXT_PUBLIC_WISHLIST_API_URL` (empty = seed data from `src/data/wishlist.ts`).
 - `openspec/` — specs for every behaviour change.

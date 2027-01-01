@@ -25,3 +25,10 @@ The page SHALL use a single column with a maximum width of about 760px.
 #### Scenario: Phone viewport
 - **WHEN** the viewport is narrow
 - **THEN** content stays in one column without horizontal overflow
+
+### Requirement: Reserved gifts are counted as taken
+The counter SHALL subtract gifts reported as reserved by the API, and reserved gifts SHALL be marked "Reserved".
+
+#### Scenario: One gift reserved
+- **WHEN** the API reports a gift id in `reserved`
+- **THEN** that gift is marked "Reserved" and not counted as available
